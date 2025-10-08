@@ -1,0 +1,143 @@
+#!/bin/bash
+
+# Script to generate SSH key, set permissions, test connection, and push to feature-branch in GitLab
+# Save as push_to_gitlab.sh, then `chmod +x push_to_gitlab.sh` and `./push_to_gitlab.sh`
+# GitLab: ashujauharigitlab, Repo: todo1, Group: ashujauharigitlab-group, Project: ashujauharigitlab-project
+
+# Step 1: Navigate to local repository (replace with actual path)
+echo "Navigating to gitlabdemo repository..."
+cd ~/Data1/gitlabdemo || { echo "Error: Directory not found. Update path and retry."; exit 1; }
+
+# Step 2: Configure Git global settings
+echo "Configuring Git user..."
+git config --global user.name "ashujauharigitlab"
+git config --global user.email "ashuaws20223@gmail.com"
+git config --global --list
+
+# Step 3: Initialize local repository (if not already initialized)
+echo "Initializing Git repository..."
+git init
+
+# Step 4: Create and commit a test file (if not already done)
+echo "Creating and committing test file..."
+echo "Hello" > hello.txt
+git add hello.txt
+git commit -m "Initial commit" || echo "File already committed, proceeding..."
+
+# Step 5: Generate SSH key pair
+echo "Generating SSH key pair..."
+ssh-keygen -t ed25519 -C "ashuaws20223@gmail.com" -f ~/.ssh/gitlabsshkey -N "" || { echo "Error: Failed to generate SSH key."; exit 1; }
+echo "SSH key generated: ~/.ssh/gitlabsshkey and ~/.ssh/gitlabsshkey.pub"
+
+# Step 6: Set permissions for SSH key files and ~/.ssh directory
+echo "Setting permissions for SSH files..."
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+chmod 600 ~/.ssh/gitlabsshkey
+chmod 644 ~/.ssh/gitlabsshkey.pub
+
+# Step 7: Verify SSH key files
+echo "Verifying SSH key files..."
+ls -al ~/.ssh | grep gitlabsshkey || { echo "Error: SSH keys not found."; exit 1; }
+
+# Step 8: Display public key for GitLab
+echo "Copy the following public key to GitLab (User Settings > SSH Keys):"
+cat ~/.ssh/gitlabsshkey.pub
+echo "Please add this key to https://gitlab.com/-/profile/keys"
+echo "1. Log in to GitLab as ashujauharigitlab"
+echo "2. Go to User Settings > SSH Keys"
+echo "3. Paste the key, add a title (e.g., 'MacBook SSH Key'), and click Add key"
+echo "Press Enter after adding the key to GitLab..."
+read
+
+# Step 9: Update SSH config and set permissions
+echo "Updating ~/.ssh/config and setting permissions..."
+cat > ~/.ssh/config << EOL
+Host gitlab.com
+    HostName gitlab.com
+    User git
+    IdentityFile ~/.ssh/gitlabsshkey
+    PreferredAuthentications publickey
+
+# Include Colima config (commented to avoid conflicts)
+# Include /Users/ashujauhari/.colima/ssh_config
+EOL
+chmod 600 ~/.ssh/config
+
+# Step 10: Check Colima SSH config
+echo "Checking Colima SSH config..."
+cat /Users/ashujauhari/.colima/ssh_config || echo "Colima SSH config not found or empty."
+
+# Step 11: Start SSH agent
+echo "Starting SSH agent..."
+eval "$(ssh-agent -s)" || { echo "Error: Failed to start SSH agent."; exit 1; }
+
+# Step 12: Add SSH key to agent
+echo "Adding SSH key to agent..."
+ssh-add ~/.ssh/gitlabsshkey || { echo "Error: Failed to add SSH key."; exit 1; }
+
+# Step 13: Verify loaded keys
+echo "Verifying loaded SSH keys..."
+ssh-add -l || { echo "Error: No keys loaded."; exit 1; }
+
+# Step 14: Test SSH connection
+echo "Testing SSH connection to GitLab..."
+ssh -T git@gitlab.com || { echo "Error: SSH connection failed. Check key in GitLab."; exit 1; }
+
+# Step 15: Clear cached HTTPS credentials
+echo "Clearing cached HTTPS credentials..."
+git credential-cache exit
+
+# Step 16: Clear Keychain credentials (macOS)
+echo "Opening Keychain Access to remove gitlab.com credentials..."
+open /Applications/Utilities/Keychain\ Access.app
+echo "In Keychain Access, search for 'gitlab.com' and delete any entries under Passwords."
+echo "Press Enter after deleting Keychain entries and closing Keychain Access..."
+read
+
+# Step 17: Set Git remote to SSH
+echo "Setting Git remote to SSH..."
+git remote set-url origin git@gitlab.com:ashujauharigitlab/todo1.git
+
+# Step 18: Verify remote URL
+echo "Verifying remote URL..."
+git remote -v
+
+# Step 19: Create and switch to feature-branch
+echo "Switching to feature-branch..."
+git checkout -b feature-branch || git checkout feature-branch
+
+# Step 20: Make a test change
+echo "Creating test commit..."
+echo "Test SSH push" >> test.txt
+git add test.txt
+git commit -m "Test SSH push to feature-branch" || { echo "Error: Failed to commit."; exit 1; }
+
+# Step 21: Push to feature-branch
+echo "Pushing to feature-branch..."
+git push -u origin feature-branch || { echo "Error: Push failed. Check steps 22-24."; exit 1; }
+
+# Step 22: Manual check for protected branches
+echo "If push failed with 403, check protected branches:"
+echo "1. Go to https://gitlab.com/ashujauharigitlab/todo1"
+echo "2. Navigate to Settings > Repository > Protected branches"
+echo "3. Ensure 'feature-branch' or '*' allows Maintainers to push"
+echo "Press Enter after checking/updating protected branches..."
+read
+
+# Step 23: Retry push after checking protections
+echo "Retrying push to feature-branch..."
+git push -u origin feature-branch || { echo "Error: Push still failed. Check step 24."; exit 1; }
+
+# Step 24: Manual check for project/group permissions
+echo "If push still fails, check permissions:"
+echo "1. Go to Project Settings > General > Permissions"
+echo "2. Ensure Repository is enabled"
+echo "3. Check group permissions at https://gitlab.com/ashujauharigitlab-group"
+echo "4. Verify Maintainer role in Project Settings > Members"
+echo "Press Enter after checking permissions..."
+read
+
+# Step 25: Final push attempt
+echo "Final push attempt..."
+git push -u origin
